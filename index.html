@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LocalPulse @ KPRIET</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        * { font-family: 'Inter', sans-serif; }
+        
+        #map { 
+            height: calc(100vh - 180px); 
+            border-radius: 0 0 20px 20px;
+            overflow: hidden;
+        }
+        
+        .pulse-marker {
+            width: 35px;
+            height: 35px;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            animation: pulse-glow 2s infinite;
+        }
+        
+        @keyframes pulse-glow {
+            0%, 100% { transform: scale(1); box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+            50% { transform: scale(1.1); box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
+        }
+        
+        .pulse-event { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+        .pulse-alert { background: linear-gradient(135deg, #ef4444, #dc2626); }
+        .pulse-community { background: linear-gradient(135deg, #10b981, #059669); }
+        
+        .add-pulse-btn {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            z-index: 1000;
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+            color: white;
+            border: none;
+            font-size: 28px;
+            box-shadow: 0 8px 25px rgba(59, 130, 246, 0.4);
+            transition: all 0.3s ease;
+        }
+        
+        .add-pulse-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 35px rgba(59, 130, 246, 0.6);
+        }
+        
+        .toast {
+            position: fixed;
+            top: 100px;
+            right: 30px;
+            z-index: 10001;
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            padding: 16px 24px;
+            border-radius: 12px;
+            box-shadow: 0 8px 25px rgba(16, 185, 129, 0.3);
+            transform: translateX(400px);
+            transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            font-weight: 500;
+        }
+        
+        .toast.show { transform: translateX(0); }
+        
+        .filter-btn {
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .filter-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+        }
+        
+        .filter-btn.active {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+        }
+        
+        .glass-effect {
+            backdrop-filter: blur(10px);
+            background: rgba(255, 255, 255, 0.9);
+        }
+        
+        .modal-backdrop {
+            backdrop-filter: blur(8px);
+            background: rgba(0, 0, 0, 0.6);
+        }
+        
+        .locate-btn {
+            transition: all 0.3s ease;
+        }
+        
+        .locate-btn:hover {
+            transform: scale(1.05);
+            background: #1d4ed8 !important;
+        }
+        
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+        
+        .stats-card {
+            background: linear-gradient(135deg, rgba(255,255,255,0.9), rgba(255,255,255,0.7));
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+    <!-- Header -->
+    <header class="glass-effect shadow-lg z-50 relative">
+        <div class="container mx-auto px-6 py-4">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center">
+                        <i class="fas fa-map-marker-alt text-white text-lg"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
+                            LocalPulse
+                        </h1>
+                        <p class="text-sm text-gray-600 font-medium">@ KPRIET Campus</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <div class="stats-card px-4 py-2 rounded-xl">
+                        <span class="text-sm font-medium text-gray-700">Live Pulses: </span>
+                        <span id="pulseCount" class="font-bold text-blue-600">0</span>
+                    </div>
+                    <button id="locateBtn" class="locate-btn p-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-all duration-300" title="Find My Location">
+                        <i class="fas fa-crosshairs"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Filter Bar -->
+    <div class="glass-effect shadow-sm">
+        <div class="container mx-auto px-6 py-4">
+            <div class="flex gap-3 justify-center flex-wrap">
+                <button id="filterAll" class="filter-btn active px-6 py-3 bg-gray-600 text-white rounded-xl text-sm font-medium">
+                    <i class="fas fa-globe mr-2"></i>All Pulses
+                </button>
+                <button id="filterEvent" class="filter-btn px-6 py-3 bg-blue-500 text-white rounded-xl text-sm font-medium">
+                    🎉 Events
+                </button>
+                <button id="filterAlert" class="filter-btn px-6 py-3 bg-red-500 text-white rounded-xl text-sm font-medium">
+                    ⚠️ Alerts
+                </button>
+                <button id="filterCommunity" class="filter-btn px-6 py-3 bg-green-500 text-white rounded-xl text-sm font-medium">
+                    💬 Community
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Map -->
+    <div class="container mx-auto px-6">
+        <div id="map" class="shadow-2xl"></div>
+    </div>
+
+    <!-- Add Pulse Button -->
+    <button id="addPulseBtn" class="add-pulse-btn">
+        <i class="fas fa-plus"></i>
+    </button>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast">
+        <i class="fas fa-check-circle mr-2"></i>
+        Pulse Added Successfully!
+    </div>
+
+    <!-- Pulse Modal -->
+    <div id="pulseModal" class="fixed inset-0 modal-backdrop flex items-center justify-center hidden" style="z-index: 10000;">
+        <div class="bg-white rounded-2xl p-8 max-w-md mx-4 w-full shadow-2xl transform transition-all duration-300">
+            <div class="text-center mb-6">
+                <div class="w-16 h-16 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                    <i class="fas fa-broadcast-tower text-white text-2xl"></i>
+                </div>
+                <h3 class="text-2xl font-bold text-gray-800">Create a Pulse</h3>
+                <p class="text-gray-600 mt-2">Share what's happening on campus</p>
+            </div>
+            
+            <form id="pulseForm" class="space-y-6">
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-3">Category</label>
+                    <select id="pulseCategory" class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500 transition-colors">
+                        <option value="Event">🎉 Event - Workshops, Seminars, Competitions</option>
+                        <option value="Alert">⚠️ Alert - Important Announcements</option>
+                        <option value="Community">💬 Community - General Updates</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-3">Message</label>
+                    <textarea id="pulseMessage" class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 h-24 focus:outline-none focus:border-blue-500 transition-colors resize-none" maxlength="140" placeholder="What's happening on campus?" required></textarea>
+                    <div class="flex justify-between items-center mt-2">
+                        <span class="text-xs text-gray-500">
+                            <i class="fas fa-info-circle mr-1"></i>
+                            Keep it short and engaging
+                        </span>
+                        <span class="text-xs font-medium text-gray-600">
+                            <span id="charCount">0</span>/140
+                        </span>
+                    </div>
+                </div>
+                
+                <div class="bg-blue-50 rounded-xl p-4">
+                    <div class="flex items-center text-sm text-blue-700">
+                        <i class="fas fa-map-marker-alt mr-2"></i>
+                        <span class="font-medium">Location: </span>
+                        <span id="locationText" class="ml-1">Click on map to set location</span>
+                    </div>
+                </div>
+                
+                <div class="flex gap-3 pt-4">
+                    <button type="button" id="cancelPulse" class="flex-1 bg-gray-100 text-gray-700 py-3 rounded-xl font-medium hover:bg-gray-200 transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit" class="flex-1 bg-gradient-to-r from-blue-500 to-indigo-600 text-white py-3 rounded-xl font-medium hover:from-blue-600 hover:to-indigo-700 transition-all duration-300 shadow-lg">
+                        <i class="fas fa-paper-plane mr-2"></i>
+                        Create Pulse
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Weather Footer -->
+    <footer class="glass-effect mt-6">
+        <div class="container mx-auto px-6 py-4 text-center">
+            <div id="weather" class="text-sm text-gray-600 font-medium">
+                <i class="fas fa-cloud-sun mr-2"></i>
+                KPRIET Campus • Loading weather...
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    
+    <script>
+        // Global variables
+        let map, socket;
+        let clickedLatLng = null;
+        let currentFilter = 'all';
+        let allPulses = [];
+        let pulseMarkers = [];
+
+        // KPRIET coordinates
+        const KPRIET_CENTER = [11.0834, 77.1402];
+
+        // Initialize app
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeMap();
+            initializeSocket();
+            setupEventListeners();
+            loadPulses();
+            loadWeather();
+        });
+
+        // Initialize map
+        function initializeMap() {
+            map = L.map('map').setView(KPRIET_CENTER, 18);
+
+            const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Esri',
+                maxZoom: 19
+            });
+
+            const street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            });
+
+            satellite.addTo(map);
+            L.control.layers({ 'Satellite': satellite, 'Street': street }).addTo(map);
+
+            map.on('click', function(e) {
+                clickedLatLng = e.latlng;
+                document.getElementById('locationText').textContent = `${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)}`;
+                document.getElementById('pulseModal').classList.remove('hidden');
+            });
+        }
+
+        // Initialize Socket.io
+        function initializeSocket() {
+            socket = io();
+            
+            socket.on('newPulse', function(pulse) {
+                addPulseToMap(pulse);
+                allPulses.push(pulse);
+                updatePulseCount();
+            });
+            
+            socket.on('expiredPulse', function(pulseId) {
+                removePulseFromMap(pulseId);
+                allPulses = allPulses.filter(p => p._id !== pulseId);
+                updatePulseCount();
+            });
+        }
+
+        // Setup event listeners
+        function setupEventListeners() {
+            document.getElementById('pulseMessage').addEventListener('input', function() {
+                const count = this.value.length;
+                document.getElementById('charCount').textContent = count;
+                document.getElementById('charCount').style.color = count > 120 ? '#ef4444' : '#6b7280';
+            });
+
+            document.getElementById('pulseForm').addEventListener('submit', function(e) {
+                e.preventDefault();
+                createPulse();
+            });
+
+            document.getElementById('cancelPulse').addEventListener('click', closeModal);
+
+            document.getElementById('addPulseBtn').addEventListener('click', function() {
+                clickedLatLng = { lat: KPRIET_CENTER[0], lng: KPRIET_CENTER[1] };
+                document.getElementById('locationText').textContent = 'Campus Center';
+                document.getElementById('pulseModal').classList.remove('hidden');
+            });
+
+            document.getElementById('locateBtn').addEventListener('click', function() {
+                if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition(function(position) {
+                        map.setView([position.coords.latitude, position.coords.longitude], 20);
+                        L.marker([position.coords.latitude, position.coords.longitude])
+                            .bindPopup('📍 Your Location')
+                            .addTo(map);
+                    });
+                }
+            });
+
+            // Filter buttons
+            document.getElementById('filterAll').addEventListener('click', () => filterPulses('all'));
+            document.getElementById('filterEvent').addEventListener('click', () => filterPulses('Event'));
+            document.getElementById('filterAlert').addEventListener('click', () => filterPulses('Alert'));
+            document.getElementById('filterCommunity').addEventListener('click', () => filterPulses('Community'));
+        }
+
+        function loadPulses() {
+            fetch('/api/pulses')
+                .then(response => response.json())
+                .then(pulses => {
+                    allPulses = pulses;
+                    pulses.forEach(pulse => addPulseToMap(pulse));
+                    updatePulseCount();
+                })
+                .catch(error => console.error('Error loading pulses:', error));
+        }
+
+        function addPulseToMap(pulse) {
+            const icons = { Event: '🎉', Alert: '⚠️', Community: '💬' };
+            const timeLeft = Math.max(0, 3600 - Math.floor((Date.now() - new Date(pulse.createdAt)) / 1000));
+            const minutes = Math.floor(timeLeft / 60);
+            
+            const icon = L.divIcon({
+                html: `<div class="pulse-marker pulse-${pulse.category.toLowerCase()}">${icons[pulse.category]}</div>`,
+                className: '',
+                iconSize: [35, 35],
+                iconAnchor: [17, 17]
+            });
+            
+            const marker = L.marker([pulse.latitude, pulse.longitude], { icon: icon })
+                .bindPopup(`
+                    <div class="p-2">
+                        <div class="font-bold text-lg mb-2">${icons[pulse.category]} ${pulse.category}</div>
+                        <div class="text-gray-700 mb-2">${pulse.message}</div>
+                        <div class="text-xs text-gray-500">
+                            <i class="fas fa-clock mr-1"></i>
+                            ${minutes}m remaining
+                        </div>
+                    </div>
+                `);
+            
+            marker.pulseId = pulse._id;
+            marker.pulseCategory = pulse.category;
+            
+            if (currentFilter === 'all' || currentFilter === pulse.category) {
+                marker.addTo(map);
+                pulseMarkers.push(marker);
+            }
+        }
+
+        function removePulseFromMap(pulseId) {
+            pulseMarkers = pulseMarkers.filter(marker => {
+                if (marker.pulseId === pulseId) {
+                    map.removeLayer(marker);
+                    return false;
+                }
+                return true;
+            });
+        }
+
+        function createPulse() {
+            if (!clickedLatLng) {
+                alert('Please click on the map to set location');
+                return;
+            }
+
+            const category = document.getElementById('pulseCategory').value;
+            const message = document.getElementById('pulseMessage').value.trim();
+            
+            if (!message) {
+                alert('Please enter a message');
+                return;
+            }
+            
+            const pulseData = {
+                message: message,
+                category: category,
+                latitude: clickedLatLng.lat,
+                longitude: clickedLatLng.lng
+            };
+            fetch('/api/pulses', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(pulseData)
+            })
+
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    closeModal();
+                    showToast();
+                } else {
+                    alert(data.error || 'Failed to create pulse');
+                }
+            })
+            .catch(error => {
+                console.error('Error creating pulse:', error);
+                alert('Error creating pulse. Make sure server is running on port 4000.');
+            });
+        }
+
+        function filterPulses(category) {
+            currentFilter = category;
+            
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.getElementById(`filter${category === 'all' ? 'All' : category}`).classList.add('active');
+            
+            pulseMarkers.forEach(marker => map.removeLayer(marker));
+            pulseMarkers = [];
+            
+            allPulses.forEach(pulse => {
+                if (category === 'all' || category === pulse.category) {
+                    addPulseToMap(pulse);
+                }
+            });
+        }
+
+        function closeModal() {
+            document.getElementById('pulseModal').classList.add('hidden');
+            document.getElementById('pulseForm').reset();
+            document.getElementById('charCount').textContent = '0';
+            document.getElementById('locationText').textContent = 'Click on map to set location';
+            clickedLatLng = null;
+        }
+
+        function showToast() {
+            const toast = document.getElementById('toast');
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        function updatePulseCount() {
+            document.getElementById('pulseCount').textContent = allPulses.length;
+        }
+
+        function loadWeather() {
+            setTimeout(() => {
+                document.getElementById('weather').innerHTML = 
+                    '<i class="fas fa-sun mr-2"></i>KPRIET Campus • 28°C • Sunny';
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
